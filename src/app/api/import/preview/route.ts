@@ -1,0 +1,88 @@
+import { parse } from "csv-parse/sync";
+import { NextResponse } from "next/server";
+import { errorResponse } from "@/lib/api";
+import { getDb, questionTable, validateQuestion, type CategoryRow, type QuestionInput } from "@/lib/db";
+
+export const runtime = "nodejs";
+
+const columns = [
+  "question",
+  "option_a",
+  "option_b",
+  "option_c",
+  "option_d",
+  "correct_option",
+  "explanation",
+] as const;
+
+function normalizeQuestion(value: string) {
+  return value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+}
+
+export async function POST(request: Request) {
+  try {
+    const form = await request.formData();
+    const categoryId = Number(form.get("categoryId"));
+    const file = form.get("file");
+    if (!file || typeof file === "string") throw new Error("Choose a CSV file to import.");
+    if (file.size > 5 * 1024 * 1024) throw new Error("CSV file must be 5 MB or smaller.");
+
+    const database = getDb();
+    const category = database
+      .prepare("SELECT * FROM categories WHERE id = ? AND is_active = 1")
+      .get(categoryId) as CategoryRow | undefined;
+    if (!category) throw new Error("Select a valid question category.");
+
+    const records = parse(Buffer.from(await file.arrayBuffer()), {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+      bom: true,
+      relax_column_count: false,
+    }) as Array<Record<string, string>>;
+    if (!records.length) throw new Error("The CSV file does not contain any question rows.");
+    if (records.length > 10_000) throw new Error("Import no more than 10,000 rows at a time.");
+    const headers = Object.keys(records[0]);
+    const missing = columns.filter((column) => !headers.includes(column));
+    if (missing.length) {
+      throw new Error(`CSV is missing required columns: ${missing.join(", ")}.`);
+    }
+
+    const table = questionTable(category.slug);
+    const existing = new Set(
+      (
+        database.prepare(`SELECT question FROM ${table}`).all() as Array<{ question: string }>
+      ).map((row) => normalizeQuestion(row.question)),
+    );
+    const seen = new Set(existing);
+    const validRows: QuestionInput[] = [];
+    const errors: Array<{ row: number; message: string }> = [];
+    records.forEach((record, index) => {
+      const rowNumber = index + 2;
+      try {
+        const question = validateQuestion(record);
+        const normalized = normalizeQuestion(question.question);
+        if (seen.has(normalized)) {
+          errors.push({ row: rowNumber, message: "Duplicate question text in this category or file." });
+          return;
+        }
+        seen.add(normalized);
+        validRows.push(question);
+      } catch (error) {
+        errors.push({
+          row: rowNumber,
+          message: error instanceof Error ? error.message : "Invalid question row.",
+        });
+      }
+    });
+
+    return NextResponse.json({
+      filename: file.name,
+      totalRows: records.length,
+      validRows,
+      errors,
+    });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
