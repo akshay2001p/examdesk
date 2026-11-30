@@ -94,11 +94,16 @@ type AttemptPayload = {
   serverTime: number;
 };
 
+type ImportQuestion = Omit<Question, "id" | "fetched_count">;
+
 type ImportPreview = {
   filename: string;
+  categoryId: number;
+  categoryName: string;
   totalRows: number;
-  validRows: Array<Omit<Question, "id" | "fetched_count">>;
-  errors: Array<{ row: number; message: string }>;
+  validRows: Array<{ row: number; data: ImportQuestion }>;
+  errors: Array<{ row: number; message: string; data: ImportQuestion }>;
+  removedRows: number;
 };
 
 type ResultRow = Score & {
@@ -169,6 +174,8 @@ const emptyQuestion = {
   explanation: "",
 };
 
+const navItems = ["Overview", "Question Bank", "Exams", "Take Exam", "Results", "Database"];
+
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const body = await response.json().catch(() => ({}));
@@ -205,7 +212,9 @@ function formatBytes(bytes: number) {
 }
 
 export default function Home() {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [activePage, setActivePage] = useState("Overview");
+  const [pageReady, setPageReady] = useState(false);
   const [summary, setSummary] = useState<Summary>({ categories: [], exams: [], activeAttempts: 0 });
   const [results, setResults] = useState<ResultRow[]>([]);
   const [databaseOverview, setDatabaseOverview] = useState<DatabaseOverview | null>(null);
@@ -216,6 +225,7 @@ export default function Home() {
   const [categoryName, setCategoryName] = useState("");
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [invalidImportPage, setInvalidImportPage] = useState(0);
   const [examName, setExamName] = useState("");
   const [instructions, setInstructions] = useState("");
   const [editingExamId, setEditingExamId] = useState<number | null>(null);
@@ -238,6 +248,20 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const expirySyncedFor = useRef<number | null>(null);
+
+  useEffect(() => {
+    const savedTheme = document.documentElement.dataset.theme;
+    const initialTheme = savedTheme === "dark" ? "dark" : "light";
+    setTheme(initialTheme);
+
+    const savedPage = window.localStorage.getItem("examdesk-page");
+    if (savedPage && navItems.includes(savedPage)) setActivePage(savedPage);
+    setPageReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (pageReady) window.localStorage.setItem("examdesk-page", activePage);
+  }, [activePage, pageReady]);
 
   const reload = useCallback(async () => {
     const [nextSummary, nextResults] = await Promise.all([
@@ -489,6 +513,90 @@ export default function Home() {
       form.append("categoryId", selectedCategory);
       form.append("file", importFile);
       setImportPreview(await api<ImportPreview>("/api/import/preview", { method: "POST", body: form }));
+      setInvalidImportPage(0);
+    });
+  }
+
+  function updateInvalidImportRow(rowNumber: number, field: keyof ImportQuestion, value: string) {
+    setImportPreview((current) =>
+      current
+        ? {
+            ...current,
+            errors: current.errors.map((error) =>
+              error.row === rowNumber
+                ? { ...error, data: { ...error.data, [field]: value } }
+                : error,
+            ),
+          }
+        : current,
+    );
+  }
+
+  function removeInvalidImportRow(rowNumber: number) {
+    if (!importPreview) return;
+    const remaining = importPreview.errors.length - 1;
+    setImportPreview((current) =>
+      current
+        ? {
+            ...current,
+            errors: current.errors.filter((error) => error.row !== rowNumber),
+            removedRows: current.removedRows + 1,
+          }
+        : current,
+    );
+    setInvalidImportPage((current) => Math.min(current, Math.max(0, Math.ceil(remaining / 20) - 1)));
+  }
+
+  async function validateInvalidImportRow(rowNumber: number) {
+    if (!importPreview) return;
+    const error = importPreview.errors.find((item) => item.row === rowNumber);
+    if (!error) return;
+    const otherQuestions = [
+      ...importPreview.validRows.map((item) => item.data.question),
+      ...importPreview.errors
+        .filter((item) => item.row !== rowNumber)
+        .map((item) => item.data.question),
+    ];
+    await runAction(async () => {
+      let result: { row: ImportQuestion };
+      try {
+        result = await api<{ row: ImportQuestion }>("/api/import/validate-row", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            categoryId: importPreview.categoryId,
+            row: error.data,
+            otherQuestions,
+          }),
+        });
+      } catch (validationError) {
+        const message =
+          validationError instanceof Error ? validationError.message : "Unable to validate this row.";
+        setImportPreview((current) =>
+          current
+            ? {
+                ...current,
+                errors: current.errors.map((item) =>
+                  item.row === rowNumber ? { ...item, message } : item,
+                ),
+              }
+            : current,
+        );
+        throw validationError;
+      }
+      const remaining = importPreview.errors.length - 1;
+      setImportPreview((current) =>
+        current
+          ? {
+              ...current,
+              validRows: [...current.validRows, { row: rowNumber, data: result.row }].sort(
+                (first, second) => first.row - second.row,
+              ),
+              errors: current.errors.filter((item) => item.row !== rowNumber),
+            }
+          : current,
+      );
+      setInvalidImportPage((current) => Math.min(current, Math.max(0, Math.ceil(remaining / 20) - 1)));
     });
   }
 
@@ -499,18 +607,20 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          categoryId: Number(selectedCategory),
+          categoryId: importPreview.categoryId,
           filename: importPreview.filename,
           totalRows: importPreview.totalRows,
-          rejectedRows: importPreview.errors.length,
-          rows: importPreview.validRows,
+          rejectedRows: importPreview.errors.length + importPreview.removedRows,
+          rows: importPreview.validRows.map((item) => item.data),
         }),
       });
       setImportPreview(null);
       setImportFile(null);
-      setQuestions(await api<Question[]>(`/api/categories/${selectedCategory}/questions`));
+      setSelectedCategory(String(importPreview.categoryId));
+      setInvalidImportPage(0);
+      setQuestions(await api<Question[]>(`/api/categories/${importPreview.categoryId}/questions`));
       await reload();
-      setMessage(`${result.importedRows} questions imported; ${result.rejectedRows} rows rejected.`);
+      setMessage(`${result.importedRows} questions imported; ${result.rejectedRows} rows not imported.`);
     });
   }
 
@@ -839,7 +949,27 @@ export default function Home() {
     });
   }
 
-  const navItems = ["Overview", "Question Bank", "Exams", "Take Exam", "Results", "Database"];
+  const toggleTheme = () => {
+    const nextTheme = theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = nextTheme;
+    window.localStorage.setItem("examdesk-theme", nextTheme);
+    setTheme(nextTheme);
+  };
+  const themeToggle = (
+    <button
+      type="button"
+      className="theme-toggle"
+      onClick={toggleTheme}
+      aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+      aria-pressed={theme === "dark"}
+      title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+    >
+      <span className="theme-toggle-icon" aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
+      <span className="theme-toggle-label">{theme === "light" ? "Dark mode" : "Light mode"}</span>
+    </button>
+  );
+
+  if (!pageReady) return <main className="app-shell" aria-busy="true" />;
 
   if (attempt?.attempt.status === "in_progress") {
     const activeSection = attempt.sections.find(
@@ -881,6 +1011,7 @@ export default function Home() {
               <small>TIME LEFT</small>
               <strong>{formatTime(remainingMilliseconds)}</strong>
             </div>
+            {themeToggle}
           </div>
         </header>
         <div className="exam-sectionbar">
@@ -1019,9 +1150,12 @@ export default function Home() {
     return (
       <main className="result-page">
         <div className="result-top">
-          <button className="text-button" onClick={() => { setAttempt(null); setLatestResult(null); setActivePage("Overview"); reload(); }}>
-            ← Back to dashboard
-          </button>
+          <div className="result-top-actions">
+            <button className="text-button" onClick={() => { setAttempt(null); setLatestResult(null); setActivePage("Overview"); reload(); }}>
+              ← Back to dashboard
+            </button>
+            {themeToggle}
+          </div>
           <span className="eyebrow">EXAM COMPLETED</span>
           <h1>{payload.exam.name}</h1>
           <p>Your answers have been evaluated.</p>
@@ -1095,7 +1229,7 @@ export default function Home() {
       <div className="workspace">
         <header className="topbar">
           <div><span className="topbar-kicker">EXAM PRACTICE</span><strong>{activePage}</strong></div>
-          <div className="topbar-right"><span className="avatar">A</span><span>Administrator</span></div>
+          <div className="topbar-right">{themeToggle}<span className="avatar">A</span><span>Administrator</span></div>
         </header>
         <div className="page-content">
           {message && <div className="notice" role="status"><span>ⓘ</span>{message}<button onClick={() => setMessage("")}>×</button></div>}
@@ -1183,12 +1317,74 @@ export default function Home() {
 
                   <section className="card import-card">
                     <div className="card-heading"><div><h2>Bulk import questions</h2><p>Upload a UTF-8 CSV using the provided column names.</p></div><a className="text-button" href="/questions-template.csv" download>Download template ↓</a></div>
-                    <div className="import-controls"><input type="file" accept=".csv,text/csv" onChange={(event: ChangeEvent<HTMLInputElement>) => { setImportFile(event.target.files?.[0] ?? null); setImportPreview(null); }} /><button className="button button-outline" disabled={!importFile || busy} onClick={previewCsv}>Preview CSV</button></div>
+                    <div className="import-controls"><input type="file" accept=".csv,text/csv" onChange={(event: ChangeEvent<HTMLInputElement>) => { setImportFile(event.target.files?.[0] ?? null); setImportPreview(null); setInvalidImportPage(0); }} /><button className="button button-outline" disabled={!importFile || busy} onClick={previewCsv}>Preview CSV</button></div>
                     <small className="helper-text">Columns: question, option_a, option_b, option_c, option_d, correct_option, explanation</small>
                     {importPreview && <div className="import-preview">
-                      <div className="preview-summary"><strong>{importPreview.filename}</strong><span>{importPreview.validRows.length} valid</span><span className={importPreview.errors.length ? "text-danger" : ""}>{importPreview.errors.length} rejected</span></div>
-                      {importPreview.errors.length > 0 && <div className="import-errors">{importPreview.errors.slice(0, 8).map((error) => <p key={`${error.row}-${error.message}`}>Row {error.row}: {error.message}</p>)}{importPreview.errors.length > 8 && <p>And {importPreview.errors.length - 8} more errors.</p>}</div>}
-                      <div className="form-actions"><button className="button button-primary" disabled={!importPreview.validRows.length || busy} onClick={commitCsv}>Import {importPreview.validRows.length} valid questions</button><button className="button button-quiet" onClick={() => setImportPreview(null)}>Cancel</button></div>
+                      <div className="preview-summary" aria-live="polite">
+                        <strong>{importPreview.filename}</strong>
+                        <span>Target: {importPreview.categoryName}</span>
+                        <span className="import-valid-count">{importPreview.validRows.length} valid</span>
+                        <span className="import-invalid-count">{importPreview.errors.length} need correction</span>
+                        {importPreview.removedRows > 0 && <span>{importPreview.removedRows} removed</span>}
+                      </div>
+                      {importPreview.validRows.length > 0 && (
+                        <details className="import-valid-section" open>
+                          <summary>Valid questions ready to import ({importPreview.validRows.length})</summary>
+                          <div className="import-valid-list">
+                            {importPreview.validRows.slice(0, 50).map(({ row, data }) => (
+                              <article className="import-valid-row" key={row}>
+                                <span>Row {row}</span>
+                                <div><strong>{data.question}</strong><small>A: {data.option_a} · B: {data.option_b} · C: {data.option_c} · D: {data.option_d}</small></div>
+                                <b>Answer {data.correct_option}</b>
+                              </article>
+                            ))}
+                            {importPreview.validRows.length > 50 && (
+                              <p className="import-list-note">Showing the first 50 of {importPreview.validRows.length}; all valid questions will be imported.</p>
+                            )}
+                          </div>
+                        </details>
+                      )}
+                      {importPreview.errors.length > 0 && (
+                        <section className="import-invalid-section">
+                          <div className="import-invalid-heading">
+                            <div><h3>Rows needing correction</h3><p>Edit the fields, then validate each row to add it to the valid list—or remove it from this import.</p></div>
+                            <strong>{importPreview.errors.length} rows</strong>
+                          </div>
+                          {importPreview.errors
+                            .slice(invalidImportPage * 20, invalidImportPage * 20 + 20)
+                            .map((error) => (
+                              <article className="import-invalid-row" key={error.row}>
+                                <div className="import-invalid-row-heading">
+                                  <strong>CSV row {error.row}</strong>
+                                  <p>{error.message}</p>
+                                </div>
+                                <label className="import-edit-question">Question<textarea rows={2} disabled={busy} value={error.data.question} onChange={(event) => updateInvalidImportRow(error.row, "question", event.target.value)} /></label>
+                                <div className="import-edit-grid">
+                                  <label>Option A<input disabled={busy} value={error.data.option_a} onChange={(event) => updateInvalidImportRow(error.row, "option_a", event.target.value)} /></label>
+                                  <label>Option B<input disabled={busy} value={error.data.option_b} onChange={(event) => updateInvalidImportRow(error.row, "option_b", event.target.value)} /></label>
+                                  <label>Option C<input disabled={busy} value={error.data.option_c} onChange={(event) => updateInvalidImportRow(error.row, "option_c", event.target.value)} /></label>
+                                  <label>Option D<input disabled={busy} value={error.data.option_d} onChange={(event) => updateInvalidImportRow(error.row, "option_d", event.target.value)} /></label>
+                                  <label>Correct option<select disabled={busy} value={error.data.correct_option} onChange={(event) => updateInvalidImportRow(error.row, "correct_option", event.target.value)}><option value="">Choose answer</option>{["A", "B", "C", "D"].map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
+                                  <label>Explanation (optional)<textarea disabled={busy} rows={2} value={error.data.explanation} onChange={(event) => updateInvalidImportRow(error.row, "explanation", event.target.value)} /></label>
+                                </div>
+                                <div className="form-actions import-row-actions">
+                                  <button type="button" className="button button-primary" disabled={busy} onClick={() => validateInvalidImportRow(error.row)}>Validate and add to valid</button>
+                                  <button type="button" className="button button-quiet import-remove-row" disabled={busy} onClick={() => removeInvalidImportRow(error.row)}>Remove row</button>
+                                </div>
+                              </article>
+                            ))}
+                          {importPreview.errors.length > 20 && (
+                            <div className="import-pagination">
+                              <span>Showing {invalidImportPage * 20 + 1}–{Math.min((invalidImportPage + 1) * 20, importPreview.errors.length)} of {importPreview.errors.length}</span>
+                              <div>
+                                <button type="button" className="button button-outline button-small" disabled={invalidImportPage === 0} onClick={() => setInvalidImportPage((current) => Math.max(0, current - 1))}>Previous</button>
+                                <button type="button" className="button button-outline button-small" disabled={(invalidImportPage + 1) * 20 >= importPreview.errors.length} onClick={() => setInvalidImportPage((current) => current + 1)}>Next</button>
+                              </div>
+                            </div>
+                          )}
+                        </section>
+                      )}
+                      <div className="form-actions import-commit-actions"><button className="button button-primary" disabled={!importPreview.validRows.length || busy} onClick={commitCsv}>Import {importPreview.validRows.length} valid questions</button><button className="button button-quiet" disabled={busy} onClick={() => { setImportPreview(null); setInvalidImportPage(0); }}>Cancel preview</button></div>
                     </div>}
                   </section>
 

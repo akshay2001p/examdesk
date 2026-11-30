@@ -48,7 +48,7 @@ Use a familiar online-test layout, implemented as a responsive Next.js page:
 - **Action row:** “Mark for Review & Next”, “Clear Response”, “Previous”, and “Save & Next”.
 - **Exam footer:** answered/unanswered counts and “Submit Test”. Ask for confirmation and show a count summary before final submission.
 - **Instructions/start page:** show exam duration, section timing, question count, marks, and navigation rules before the attempt begins.
-- **Visual treatment:** clean, compact exam-room layout with a light background, high-contrast text, clear status colors, and responsive sizing. Use an original generic practice-test design; no copied logos or branded assets.
+- **Visual treatment:** clean, compact exam-room layout with light and dark themes, readable high-contrast text, clear status colors, and responsive sizing. The theme toggle is available in the portal, exam, and result screens; the choice is saved locally and follows the operating-system preference until changed. Use an original generic practice-test design; no copied logos or branded assets.
 - **Behavior:** save answers when changed, restore the same attempt after refresh, keep the timer visible, and automatically advance on section expiry. The server remains authoritative for timing and submission.
 
 ### 3. Exam engine
@@ -121,7 +121,7 @@ question,option_a,option_b,option_c,option_d,correct_option,explanation
 
 1. Admin selects a category and chooses a CSV file.
 2. The app parses and validates the whole file without writing questions.
-3. Show valid row count, rejected row count, and each rejected row's line number and reason; allow the admin to cancel.
+3. Show import-ready questions and invalid rows with their line numbers and reasons. Let the admin edit and revalidate invalid rows or remove them; paginate large error lists.
 4. On confirmation, insert valid rows in one database transaction and create a `question_imports` record.
 5. Show the final inserted/rejected totals and keep the import summary in history.
 

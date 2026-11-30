@@ -55,32 +55,49 @@ export async function POST(request: Request) {
       ).map((row) => normalizeQuestion(row.question)),
     );
     const seen = new Set(existing);
-    const validRows: QuestionInput[] = [];
-    const errors: Array<{ row: number; message: string }> = [];
+    const validRows: Array<{ row: number; data: QuestionInput }> = [];
+    const errors: Array<{ row: number; message: string; data: QuestionInput }> = [];
     records.forEach((record, index) => {
       const rowNumber = index + 2;
+      const data: QuestionInput = {
+        question: record.question ?? "",
+        option_a: record.option_a ?? "",
+        option_b: record.option_b ?? "",
+        option_c: record.option_c ?? "",
+        option_d: record.option_d ?? "",
+        correct_option: record.correct_option ?? "",
+        explanation: record.explanation ?? "",
+      };
       try {
-        const question = validateQuestion(record);
+        const question = validateQuestion(data);
         const normalized = normalizeQuestion(question.question);
         if (seen.has(normalized)) {
-          errors.push({ row: rowNumber, message: "Duplicate question text in this category or file." });
+          errors.push({
+            row: rowNumber,
+            message: "Duplicate question text in this category or file.",
+            data,
+          });
           return;
         }
         seen.add(normalized);
-        validRows.push(question);
+        validRows.push({ row: rowNumber, data: question });
       } catch (error) {
         errors.push({
           row: rowNumber,
           message: error instanceof Error ? error.message : "Invalid question row.",
+          data,
         });
       }
     });
 
     return NextResponse.json({
       filename: file.name,
+      categoryId: category.id,
+      categoryName: category.name,
       totalRows: records.length,
       validRows,
       errors,
+      removedRows: 0,
     });
   } catch (error) {
     return errorResponse(error);
