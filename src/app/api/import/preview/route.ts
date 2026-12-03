@@ -2,6 +2,7 @@ import { parse } from "csv-parse/sync";
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api";
 import { getDb, questionTable, validateQuestion, type CategoryRow, type QuestionInput } from "@/lib/db";
+import { MAX_IMPORT_ROWS } from "@/lib/import-limits";
 
 export const runtime = "nodejs";
 
@@ -41,7 +42,9 @@ export async function POST(request: Request) {
       relax_column_count: false,
     }) as Array<Record<string, string>>;
     if (!records.length) throw new Error("The CSV file does not contain any question rows.");
-    if (records.length > 10_000) throw new Error("Import no more than 10,000 rows at a time.");
+    if (records.length > MAX_IMPORT_ROWS) {
+      throw new Error(`Import no more than ${MAX_IMPORT_ROWS.toLocaleString()} rows at a time.`);
+    }
     const headers = Object.keys(records[0]);
     const missing = columns.filter((column) => !headers.includes(column));
     if (missing.length) {

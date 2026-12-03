@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { errorResponse, readJson } from "@/lib/api";
 import { getDb, questionTable, validateQuestion, type CategoryRow } from "@/lib/db";
+import { MAX_IMPORT_ROWS } from "@/lib/import-limits";
 
 export const runtime = "nodejs";
 
@@ -25,8 +26,11 @@ export async function POST(request: Request) {
       .prepare("SELECT * FROM categories WHERE id = ?")
       .get(categoryId) as CategoryRow | undefined;
     if (!category) throw new Error("Select a valid question category.");
-    if (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 10_000) {
+    if (!Array.isArray(body.rows) || !body.rows.length) {
       throw new Error("There are no valid rows to import.");
+    }
+    if (body.rows.length > MAX_IMPORT_ROWS) {
+      throw new Error(`Import no more than ${MAX_IMPORT_ROWS.toLocaleString()} valid rows at a time.`);
     }
 
     const normalizedRows = body.rows.map((row) => validateQuestion(row as Record<string, string>));

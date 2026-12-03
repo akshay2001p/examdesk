@@ -547,6 +547,19 @@ export default function Home() {
     setInvalidImportPage((current) => Math.min(current, Math.max(0, Math.ceil(remaining / 20) - 1)));
   }
 
+  function rejectAllInvalidImportRows() {
+    setImportPreview((current) =>
+      current?.errors.length
+        ? {
+            ...current,
+            errors: [],
+            removedRows: current.removedRows + current.errors.length,
+          }
+        : current,
+    );
+    setInvalidImportPage(0);
+  }
+
   async function validateInvalidImportRow(rowNumber: number) {
     if (!importPreview) return;
     const error = importPreview.errors.find((item) => item.row === rowNumber);
@@ -1318,14 +1331,14 @@ export default function Home() {
                   <section className="card import-card">
                     <div className="card-heading"><div><h2>Bulk import questions</h2><p>Upload a UTF-8 CSV using the provided column names.</p></div><a className="text-button" href="/questions-template.csv" download>Download template ↓</a></div>
                     <div className="import-controls"><input type="file" accept=".csv,text/csv" onChange={(event: ChangeEvent<HTMLInputElement>) => { setImportFile(event.target.files?.[0] ?? null); setImportPreview(null); setInvalidImportPage(0); }} /><button className="button button-outline" disabled={!importFile || busy} onClick={previewCsv}>Preview CSV</button></div>
-                    <small className="helper-text">Columns: question, option_a, option_b, option_c, option_d, correct_option, explanation</small>
+                    <small className="helper-text">Up to 25,000 rows per CSV (5 MB maximum). Columns: question, option_a, option_b, option_c, option_d, correct_option, explanation</small>
                     {importPreview && <div className="import-preview">
                       <div className="preview-summary" aria-live="polite">
                         <strong>{importPreview.filename}</strong>
                         <span>Target: {importPreview.categoryName}</span>
                         <span className="import-valid-count">{importPreview.validRows.length} valid</span>
                         <span className="import-invalid-count">{importPreview.errors.length} need correction</span>
-                        {importPreview.removedRows > 0 && <span>{importPreview.removedRows} removed</span>}
+                        {importPreview.removedRows > 0 && <span>{importPreview.removedRows} rejected</span>}
                       </div>
                       {importPreview.validRows.length > 0 && (
                         <details className="import-valid-section" open>
@@ -1347,8 +1360,11 @@ export default function Home() {
                       {importPreview.errors.length > 0 && (
                         <section className="import-invalid-section">
                           <div className="import-invalid-heading">
-                            <div><h3>Rows needing correction</h3><p>Edit the fields, then validate each row to add it to the valid list—or remove it from this import.</p></div>
-                            <strong>{importPreview.errors.length} rows</strong>
+                            <div><h3>Rows needing correction</h3><p>Edit the fields, then validate each row to add it to the valid list—or reject it from this import.</p></div>
+                            <div className="import-invalid-actions">
+                              <strong>{importPreview.errors.length} rows</strong>
+                              <button type="button" className="button button-quiet import-remove-row" disabled={busy} onClick={rejectAllInvalidImportRows}>Reject all invalid</button>
+                            </div>
                           </div>
                           {importPreview.errors
                             .slice(invalidImportPage * 20, invalidImportPage * 20 + 20)

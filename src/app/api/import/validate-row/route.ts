@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { errorResponse, readJson } from "@/lib/api";
 import { getDb, questionTable, validateQuestion, type CategoryRow, type QuestionInput } from "@/lib/db";
+import { MAX_IMPORT_ROWS } from "@/lib/import-limits";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     if (!body.row || typeof body.row !== "object" || Array.isArray(body.row)) {
       throw new Error("Provide the edited question row.");
     }
-    if (!Array.isArray(body.otherQuestions) || body.otherQuestions.length > 10_000) {
+    if (!Array.isArray(body.otherQuestions) || body.otherQuestions.length > MAX_IMPORT_ROWS) {
       throw new Error("The import preview is invalid. Preview the CSV again.");
     }
 

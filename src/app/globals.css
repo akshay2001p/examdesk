@@ -170,7 +170,7 @@ input:focus, textarea:focus, select:focus { border-color: #887bea; box-shadow: 0
 .import-errors { max-height: 130px; overflow: auto; margin: 10px 0; padding: 9px 12px; border-radius: 6px; color: #a2434d; background: #fff4f4; font-size: 10px; }
 .import-errors p { margin: 3px 0; }
 .import-valid-count, .import-valid-row>b { color: var(--green) !important; }
-.import-invalid-count, .import-invalid-heading>strong, .import-invalid-row-heading p { color: var(--red) !important; }
+.import-invalid-count, .import-invalid-heading strong, .import-invalid-row-heading p { color: var(--red) !important; }
 .import-valid-section, .import-invalid-section { margin-top: 15px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
 .import-valid-section>summary { padding: 12px 14px; color: var(--ink); cursor: pointer; font-size: 12px; font-weight: 700; }
 .import-valid-list { max-height: 330px; overflow: auto; border-top: 1px solid var(--line); background: var(--surface-alt); }
@@ -184,10 +184,11 @@ input:focus, textarea:focus, select:focus { border-color: #887bea; box-shadow: 0
 .import-valid-row>b { white-space: nowrap; font-size: 10px; }
 .import-list-note { margin: 0; padding: 10px 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
 .import-invalid-section { max-height: 720px; overflow: auto; }
-.import-invalid-heading { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; border-bottom: 1px solid var(--line); background: var(--paper); }
+.import-invalid-heading { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; border-bottom: 1px solid var(--line); background: var(--paper); }
 .import-invalid-heading h3 { margin: 0; color: var(--ink); font-family: Manrope, sans-serif; font-size: 13px; }
 .import-invalid-heading p { margin: 4px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
-.import-invalid-heading>strong { flex: 0 0 auto; font-size: 11px; }
+.import-invalid-heading strong { flex: 0 0 auto; font-size: 11px; }
+.import-invalid-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .import-invalid-row { display: grid; gap: 11px; margin: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-alt); }
 .import-invalid-row-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .import-invalid-row-heading strong { color: var(--ink); font-size: 11px; }
