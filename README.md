@@ -22,6 +22,12 @@ npm start
 
 The database file is local application data. Stop the app before copying it for a backup.
 
+## Deploying on Render
+
+Use `npm ci && npm run build` as the build command and `npm start` as the start command. The production server listens on `0.0.0.0`; Next.js uses Render's assigned `PORT` automatically.
+
+The app uses SQLite, which has no database port. To keep data across deployments, attach a persistent disk mounted at `/var/data` and set `EXAM_PORTAL_DB_PATH` to `/var/data/exam-portal.sqlite`. Without a persistent disk, the database may be lost when the service is redeployed. The portal has no login, so do not expose it publicly without adding access protection.
+
 ## Using the portal
 
 1. **Question Bank:** select or create a category, then add, edit, or delete questions. Each category has its own SQLite question table.
