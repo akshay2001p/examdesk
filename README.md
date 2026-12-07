@@ -25,7 +25,7 @@ The database file is local application data. Stop the app before copying it for 
 ## Using the portal
 
 1. **Question Bank:** select or create a category, then add, edit, or delete questions. Each category has its own SQLite question table.
-2. **Bulk import:** download `public/questions-template.csv`, fill in up to 25,000 rows (5 MB maximum), choose the category, preview validation results, then import valid rows. Excel workbooks should be saved as CSV first.
+2. **Bulk import:** download `public/questions-template.csv`, fill in up to 25,000 rows (50 MB maximum), choose the category, preview validation results, then import valid rows. Excel workbooks should be saved as CSV first.
 3. **Exams:** configure a total-time or section-time exam. Add sections with category, question count, marks, and section duration when applicable. Exams publish when created.
 4. **Take Exam:** start an exam, answer and review questions in the exam screen, and submit. Active attempts and answers persist across refreshes.
 5. **Results:** review total and section scores, then see correct answers and explanations.

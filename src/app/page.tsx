@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MAX_IMPORT_FILE_SIZE_MB } from "@/lib/import-limits";
 
 type Category = {
   id: number;
@@ -1331,7 +1332,7 @@ export default function Home() {
                   <section className="card import-card">
                     <div className="card-heading"><div><h2>Bulk import questions</h2><p>Upload a UTF-8 CSV using the provided column names.</p></div><a className="text-button" href="/questions-template.csv" download>Download template ↓</a></div>
                     <div className="import-controls"><input type="file" accept=".csv,text/csv" onChange={(event: ChangeEvent<HTMLInputElement>) => { setImportFile(event.target.files?.[0] ?? null); setImportPreview(null); setInvalidImportPage(0); }} /><button className="button button-outline" disabled={!importFile || busy} onClick={previewCsv}>Preview CSV</button></div>
-                    <small className="helper-text">Up to 25,000 rows per CSV (5 MB maximum). Columns: question, option_a, option_b, option_c, option_d, correct_option, explanation</small>
+                    <small className="helper-text">Up to 25,000 rows per CSV ({MAX_IMPORT_FILE_SIZE_MB} MB maximum). Columns: question, option_a, option_b, option_c, option_d, correct_option, explanation</small>
                     {importPreview && <div className="import-preview">
                       <div className="preview-summary" aria-live="polite">
                         <strong>{importPreview.filename}</strong>

@@ -2,7 +2,7 @@ import { parse } from "csv-parse/sync";
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api";
 import { getDb, questionTable, validateQuestion, type CategoryRow, type QuestionInput } from "@/lib/db";
-import { MAX_IMPORT_ROWS } from "@/lib/import-limits";
+import { MAX_IMPORT_FILE_SIZE_BYTES, MAX_IMPORT_ROWS } from "@/lib/import-limits";
 
 export const runtime = "nodejs";
 
@@ -26,7 +26,9 @@ export async function POST(request: Request) {
     const categoryId = Number(form.get("categoryId"));
     const file = form.get("file");
     if (!file || typeof file === "string") throw new Error("Choose a CSV file to import.");
-    if (file.size > 5 * 1024 * 1024) throw new Error("CSV file must be 5 MB or smaller.");
+    if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
+      throw new Error(`CSV file must be ${MAX_IMPORT_FILE_SIZE_BYTES / (1024 * 1024)} MB or smaller.`);
+    }
 
     const database = getDb();
     const category = database
